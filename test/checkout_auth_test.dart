@@ -1,8 +1,11 @@
 import 'package:crust_food/app/crust_app.dart';
 import 'package:crust_food/core/auth/auth_session.dart';
+import 'package:crust_food/core/theme/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fake_customer_auth_gateway.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -10,12 +13,19 @@ void main() {
   testWidgets('customer must sign in or sign up before placing an order', (
     tester,
   ) async {
-    final session = AuthSession.instance;
+    final previousSession = AuthSession.instance;
+    final gateway = FakeCustomerAuthGateway();
+    final session = AuthSession(customerAuth: gateway);
+    AuthSession.instance = session;
     final email =
         'checkout-${DateTime.now().microsecondsSinceEpoch}'
         '@example.com';
-    session.signOut();
-    addTearDown(session.signOut);
+    addTearDown(() async {
+      await session.signOut();
+      await gateway.dispose();
+      session.dispose();
+      AuthSession.instance = previousSession;
+    });
 
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
@@ -27,7 +37,12 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: CrustApp()));
     await tester.pumpAndSettle();
 
-    final addButton = find.byIcon(Icons.add).first;
+    final addButton = find.byWidgetPredicate(
+      (widget) =>
+          widget is AppIcon &&
+          widget.type == AppIconType.add &&
+          widget.size == 18,
+    ).first;
     await tester.ensureVisible(addButton);
     await tester.pumpAndSettle();
     await tester.tap(addButton);
@@ -143,13 +158,20 @@ void main() {
   });
 
   testWidgets('existing customer can sign in before checkout', (tester) async {
-    final session = AuthSession.instance;
+    final previousSession = AuthSession.instance;
+    final gateway = FakeCustomerAuthGateway();
+    final session = AuthSession(customerAuth: gateway);
+    AuthSession.instance = session;
     final email = 'login-${DateTime.now().microsecondsSinceEpoch}@example.com';
     const password = 'secret123';
-    session.signOut();
-    expect(session.registerCustomer(email, password), isTrue);
-    session.signOut();
-    addTearDown(session.signOut);
+    expect(await session.registerCustomer(email, password), isTrue);
+    await session.signOut();
+    addTearDown(() async {
+      await session.signOut();
+      await gateway.dispose();
+      session.dispose();
+      AuthSession.instance = previousSession;
+    });
 
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
@@ -161,7 +183,12 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: CrustApp()));
     await tester.pumpAndSettle();
 
-    final addButton = find.byIcon(Icons.add).first;
+    final addButton = find.byWidgetPredicate(
+      (widget) =>
+          widget is AppIcon &&
+          widget.type == AppIconType.add &&
+          widget.size == 18,
+    ).first;
     await tester.ensureVisible(addButton);
     await tester.pumpAndSettle();
     await tester.tap(addButton);

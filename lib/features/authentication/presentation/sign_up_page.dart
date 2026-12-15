@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/auth/auth_session.dart';
 import '../../../core/routing/app_router.dart';
@@ -20,7 +21,9 @@ class _SignUpPageState extends State<SignUpPage> {
   final _confirmPasswordController = TextEditingController();
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _isLoading = false;
   String? _accountError;
+  String? _accountMessage;
 
   @override
   void dispose() {
@@ -31,21 +34,34 @@ class _SignUpPageState extends State<SignUpPage> {
     super.dispose();
   }
 
-  void _createAccount() {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+  Future<void> _createAccount() async {
+    if (_isLoading || !(_formKey.currentState?.validate() ?? false)) return;
     final email = _emailController.text.trim();
-    if (!AuthSession.instance.registerCustomer(
-      email,
-      _passwordController.text,
-    )) {
-      setState(
-        () => _accountError = 'An account already exists for this email.',
-      );
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.pop(email);
+    setState(() {
+      _isLoading = true;
+      _accountError = null;
+      _accountMessage = null;
     });
+    try {
+      final signedIn = await AuthSession.instance.registerCustomer(
+        email,
+        _passwordController.text,
+        fullName: _nameController.text,
+      );
+      if (!mounted) return;
+      if (signedIn) {
+        context.pop(email);
+      } else {
+        setState(
+          () => _accountMessage =
+              'Check your email to confirm your account, then sign in.',
+        );
+      }
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _accountError = error.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -53,7 +69,7 @@ class _SignUpPageState extends State<SignUpPage> {
     return AuthPageShell(
       title: 'Create your account',
       subtitle: 'Save your details and keep your Crust Food orders together.',
-      footnote: 'Demo account creation validates your details on this device. Online authentication is not connected.',
+      footnote: 'Your account is securely managed by Supabase.',
       content: Form(
         key: _formKey,
         child: Column(
@@ -148,10 +164,23 @@ class _SignUpPageState extends State<SignUpPage> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
+            if (_accountMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _accountMessage!,
+                style: TextStyle(color: Theme.of(context).colorScheme.primary),
+              ),
+            ],
             const SizedBox(height: 24),
             FilledButton(
-              onPressed: _createAccount,
-              child: const Text('Create account'),
+              onPressed: _isLoading ? null : _createAccount,
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Create account'),
             ),
             const SizedBox(height: 8),
             TextButton(

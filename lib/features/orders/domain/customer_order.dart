@@ -21,6 +21,7 @@ class CustomerOrder {
     required this.subtotal,
     required this.deliveryFee,
     required this.status,
+    this.customerEmail = '',
   });
 
   final String id;
@@ -33,6 +34,7 @@ class CustomerOrder {
   final int subtotal;
   final int deliveryFee;
   final String status;
+  final String customerEmail;
 
   int get total => subtotal + deliveryFee;
 
@@ -47,5 +49,6 @@ class CustomerOrder {
     subtotal: subtotal,
     deliveryFee: deliveryFee,
     status: nextStatus,
+    customerEmail: customerEmail,
   );
 }

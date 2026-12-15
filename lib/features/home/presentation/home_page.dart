@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_session.dart';
 import '../../../core/routing/app_router.dart';
+import '../../../core/supabase/cloud_user_store.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../admin/data/admin_store.dart';
 import '../../orders/domain/customer_order.dart';
 import '../data/menu_data.dart';
 import 'cart_tab.dart';
@@ -24,21 +26,25 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _favoriteNames = <String>{};
   final Map<String, int> _cartItems = <String, int>{};
-  final List<CustomerOrder> _orders = <CustomerOrder>[];
+  final AdminStore _store = AdminStore.instance;
+  final CloudUserStore _cloudStore = CloudUserStore.instance;
   int _selectedCategoryIndex = 0;
   int _selectedNavIndex = 0;
   static const int _deliveryFee = 150;
 
   List<String> get categories => <String>[
     'All',
-    ...menuCategories.map((category) => category.name),
+    ...<String>{
+      ...menuCategories.map((category) => category.name),
+      ..._store.menuItems.map((item) => item.category),
+    },
   ];
 
   List<MenuItem> get filteredMenuItems {
     final query = _searchController.text.trim().toLowerCase();
     final selectedCategory = categories[_selectedCategoryIndex];
 
-    return menuItems.where((item) {
+    return _store.menuItems.where((item) {
       final matchesCategory =
           selectedCategory == 'All' || item.category == selectedCategory;
       final text = '${item.name} ${item.category} ${item.description}'
@@ -49,13 +55,18 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<MenuItem> get favoriteMenuItems {
-    return menuItems
+    return _store.menuItems
         .where((item) => _favoriteNames.contains(item.name))
         .toList();
   }
 
   int get totalCartCount =>
       _cartItems.values.fold<int>(0, (total, quantity) => total + quantity);
+
+  List<CustomerOrder> get customerOrders {
+    final email = AuthSession.instance.email;
+    return email == null ? const [] : _store.ordersForCustomer(email);
+  }
 
   int get cartSubtotal => _cartItems.entries.fold<int>(
     0,
@@ -66,12 +77,7 @@ class _HomePageState extends State<HomePage> {
       (cartSubtotal + (_cartItems.isEmpty ? 0 : _deliveryFee)).toDouble();
 
   MenuItem? findMenuItem(String name) {
-    for (final item in menuItems) {
-      if (item.name == name) {
-        return item;
-      }
-    }
-    return null;
+    return _store.findMenuItem(name);
   }
 
   void addToCart(MenuItem item, {int quantity = 1}) {
@@ -79,6 +85,7 @@ class _HomePageState extends State<HomePage> {
       final current = _cartItems[item.name] ?? 0;
       _cartItems[item.name] = current + quantity;
     });
+    _cloudStore.saveCart(_cartItems);
   }
 
   void updateCartQuantity(String itemName, int delta) {
@@ -91,10 +98,53 @@ class _HomePageState extends State<HomePage> {
         _cartItems[itemName] = next;
       }
     });
+    _cloudStore.saveCart(_cartItems);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _store.addListener(_handleStoreChange);
+    _cloudStore.addListener(_handleCloudUserChange);
+    _cloudStore.load();
+  }
+
+  void _handleCloudUserChange() {
+    if (!mounted) return;
+    setState(() {
+      _cartItems
+        ..clear()
+        ..addAll(_cloudStore.cartItems);
+      _favoriteNames
+        ..clear()
+        ..addAll(_cloudStore.favoriteNames);
+    });
+  }
+
+  void _handleStoreChange() {
+    if (!mounted) return;
+    final removedFavorites = _favoriteNames
+        .where((name) => _store.findMenuItem(name) == null)
+        .toList();
+    var cartChanged = false;
+    setState(() {
+      _cartItems.removeWhere((name, _) {
+        final removed = _store.findMenuItem(name) == null;
+        cartChanged = cartChanged || removed;
+        return removed;
+      });
+      _favoriteNames.removeWhere((name) => removedFavorites.contains(name));
+    });
+    if (cartChanged) _cloudStore.saveCart(_cartItems);
+    for (final name in removedFavorites) {
+      _cloudStore.setFavorite(name, false);
+    }
   }
 
   @override
   void dispose() {
+    _store.removeListener(_handleStoreChange);
+    _cloudStore.removeListener(_handleCloudUserChange);
     _searchController.dispose();
     super.dispose();
   }
@@ -235,7 +285,7 @@ class _HomePageState extends State<HomePage> {
       }
     }
     final order = CustomerOrder(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
       placedAt: DateTime.now(),
       lines: lines,
       customerName: details.$1,
@@ -245,12 +295,28 @@ class _HomePageState extends State<HomePage> {
       subtotal: cartSubtotal,
       deliveryFee: _deliveryFee,
       status: 'Confirmed',
+      customerEmail: AuthSession.instance.email ?? '',
     );
+    final saved = await _store.addOrder(order);
+    if (!saved) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not save the order to Supabase. Please try again.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     setState(() {
-      _orders.insert(0, order);
       _cartItems.clear();
       _selectedNavIndex = 3;
     });
+    await _cloudStore.saveCart(_cartItems);
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -288,14 +354,17 @@ class _HomePageState extends State<HomePage> {
                 } else {
                   _favoriteNames.add(name);
                 }
+                _cloudStore.setFavorite(name, _favoriteNames.contains(name));
               }),
               onAddToCart: addToCart,
               onOpenDetails: (item) => _showItemSheet(context, item),
             ),
             FavoritesPage(
               favoriteItems: favoriteMenuItems,
-              onToggleFavorite: (name) =>
-                  setState(() => _favoriteNames.remove(name)),
+              onToggleFavorite: (name) {
+                setState(() => _favoriteNames.remove(name));
+                _cloudStore.setFavorite(name, false);
+              },
               onAddToCart: addToCart,
               onOpenDetails: (item) => _showItemSheet(context, item),
             ),
@@ -305,18 +374,21 @@ class _HomePageState extends State<HomePage> {
               onAdd: (name) => updateCartQuantity(name, 1),
               onRemove: (name) => updateCartQuantity(name, -1),
               cartTotal: cartTotal,
-              onClear: () => setState(_cartItems.clear),
+              onClear: () {
+                setState(_cartItems.clear);
+                _cloudStore.saveCart(_cartItems);
+              },
               onBrowseMenu: () => setState(() => _selectedNavIndex = 0),
               onCheckout: () => _showCheckout(context),
             ),
             OrdersPage(
-              orders: _orders,
+              orders: customerOrders,
               onOpenOrder: (order) => _showOrderDetails(context, order),
               onReorder: _reorderOrder,
               onBrowseMenu: () => setState(() => _selectedNavIndex = 0),
             ),
             ProfilePage(
-              orderCount: _orders.length,
+              orderCount: customerOrders.length,
               favoriteCount: _favoriteNames.length,
             ),
           ],
@@ -396,14 +468,7 @@ class _HomePageState extends State<HomePage> {
           if (order.status == 'Confirmed')
             TextButton(
               onPressed: () {
-                setState(() {
-                  final index = _orders.indexWhere(
-                    (entry) => entry.id == order.id,
-                  );
-                  if (index >= 0) {
-                    _orders[index] = _orders[index].withStatus('Cancelled');
-                  }
-                });
+                _store.updateOrderStatus(order.id, 'Cancelled');
                 Navigator.pop(dialogContext);
               },
               child: const Text(
@@ -431,6 +496,7 @@ class _HomePageState extends State<HomePage> {
       }
       _selectedNavIndex = 2;
     });
+    _cloudStore.saveCart(_cartItems);
   }
 
   void _showItemSheet(BuildContext context, MenuItem item) {

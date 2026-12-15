@@ -23,6 +23,25 @@ class MenuItem {
   final String imageUrl;
   final String? badge;
   final double rating;
+
+  MenuItem copyWith({
+    String? name,
+    String? category,
+    String? description,
+    int? price,
+    String? imageUrl,
+    String? badge,
+    bool clearBadge = false,
+    double? rating,
+  }) => MenuItem(
+    name: name ?? this.name,
+    category: category ?? this.category,
+    description: description ?? this.description,
+    price: price ?? this.price,
+    imageUrl: imageUrl ?? this.imageUrl,
+    badge: clearBadge ? null : badge ?? this.badge,
+    rating: rating ?? this.rating,
+  );
 }
 
 const menuCategories = <MenuCategory>[

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_icon.dart';
 import '../data/menu_data.dart';
 import 'home_widgets.dart';
 
@@ -61,8 +62,8 @@ class HomeMenuPage extends StatelessWidget {
                   SizedBox(height: 4),
                   Row(
                     children: [
-                      Icon(
-                        Icons.location_on,
+                      AppIcon(
+                        AppIconType.location,
                         size: 15,
                         color: AppColors.tomato,
                       ),
@@ -104,9 +105,10 @@ class HomeMenuPage extends StatelessWidget {
                       shape: BoxShape.circle,
                       border: Border.all(color: AppColors.border),
                     ),
-                    child: const Icon(
-                      Icons.shopping_bag_outlined,
+                    child: const AppIcon(
+                      AppIconType.bag,
                       color: AppColors.charcoal,
+                      size: 22,
                     ),
                   ),
                 ),
@@ -150,7 +152,11 @@ class HomeMenuPage extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(Icons.search, color: AppColors.muted),
+              const AppIcon(
+                AppIconType.search,
+                size: 20,
+                color: AppColors.muted,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: TextField(
@@ -170,8 +176,8 @@ class HomeMenuPage extends StatelessWidget {
                   color: AppColors.paleOrange,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(
-                  Icons.tune,
+                child: const AppIcon(
+                  AppIconType.tune,
                   size: 18,
                   color: AppColors.tomato,
                 ),
@@ -362,8 +368,8 @@ class HomeMenuPage extends StatelessWidget {
             childAspectRatio: width >= 1000
                 ? 1.4
                 : width >= 600
-                ? 1.2
-                : 1.05,
+                ? 0.75
+                : 0.62,
           ),
           itemBuilder: (context, index) {
             final item = menuItems[index];
@@ -428,7 +434,7 @@ class FavoritesPage extends StatelessWidget {
                 crossAxisCount: 2,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 14,
-                childAspectRatio: 1.15,
+                childAspectRatio: 0.62,
               ),
               itemBuilder: (context, index) {
                 final item = favoriteItems[index];

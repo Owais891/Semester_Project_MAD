@@ -12,7 +12,7 @@ class CrustApp extends StatelessWidget {
     return MaterialApp.router(
       title: 'Crust Food',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
+      theme: AppTheme.light,
       routerConfig: appRouter,
       builder: (context, child) {
         return LayoutBuilder(

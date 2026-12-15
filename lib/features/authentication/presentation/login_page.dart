@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/auth/auth_session.dart';
 import '../../../core/routing/app_router.dart';
@@ -17,6 +18,7 @@ class _LoginPageState extends State<LoginPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isLoading = false;
   String? _signInError;
 
   @override
@@ -26,19 +28,24 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void _signIn() {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+  Future<void> _signIn() async {
+    if (_isLoading || !(_formKey.currentState?.validate() ?? false)) return;
     final email = _emailController.text.trim();
-    if (!AuthSession.instance.signInCustomer(email, _passwordController.text)) {
-      setState(
-        () => _signInError =
-            'Email or password is incorrect. Create an account first.',
-      );
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.pop(email);
+    setState(() {
+      _isLoading = true;
+      _signInError = null;
     });
+    try {
+      await AuthSession.instance.signInCustomer(
+        email,
+        _passwordController.text,
+      );
+      if (mounted) context.pop(email);
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _signInError = error.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   void _openSignUp() {
@@ -50,7 +57,7 @@ class _LoginPageState extends State<LoginPage> {
     return AuthPageShell(
       title: 'Welcome back',
       subtitle: 'Sign in to keep your Crust Food orders close at hand.',
-      footnote: 'Demo sign-in validates your details on this device. Online authentication is not connected.',
+      footnote: 'Sign in securely with your Crust Food account.',
       content: Form(
         key: _formKey,
         child: Column(
@@ -105,7 +112,16 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ],
             const SizedBox(height: 24),
-            FilledButton(onPressed: _signIn, child: const Text('Sign in')),
+            FilledButton(
+              onPressed: _isLoading ? null : _signIn,
+              child: _isLoading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Sign in'),
+            ),
             const SizedBox(height: 8),
             TextButton(
               onPressed: _openSignUp,

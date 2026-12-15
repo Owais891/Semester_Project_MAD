@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/auth/auth_session.dart';
+import '../../../core/routing/app_router.dart';
+import '../../../core/supabase/cloud_user_store.dart';
 import '../../../core/theme/app_colors.dart';
 
 class _SavedAddress {
@@ -20,19 +24,86 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  String _name = 'Ayesha Khan';
-  String _email = 'ayesha.khan@example.com';
-  String _phone = '0300 1234567';
+  String _name = '';
+  String _email = '';
+  String _phone = '';
   String _paymentMethod = 'Cash on delivery';
-  bool _signedIn = true;
+  bool _signedIn = false;
   bool _orderUpdates = true;
   bool _offersAndNews = false;
-  final List<_SavedAddress> _addresses = <_SavedAddress>[
-    const _SavedAddress(
-      label: 'Home',
-      details: 'House 12, Street 4, F-7, Islamabad',
-    ),
-  ];
+  final List<_SavedAddress> _addresses = <_SavedAddress>[];
+  final AuthSession _authSession = AuthSession.instance;
+  final CloudUserStore _cloudStore = CloudUserStore.instance;
+  String? _profileUserEmail;
+
+  @override
+  void initState() {
+    super.initState();
+    _signedIn = _authSession.role == AccountRole.customer;
+    _profileUserEmail = _signedIn ? _authSession.email : null;
+    _authSession.addListener(_handleAuthChange);
+    _loadCloudProfile();
+  }
+
+  @override
+  void dispose() {
+    _authSession.removeListener(_handleAuthChange);
+    super.dispose();
+  }
+
+  void _handleAuthChange() {
+    if (!mounted) return;
+    final nextEmail = _authSession.role == AccountRole.customer
+        ? _authSession.email
+        : null;
+    final accountChanged =
+        nextEmail?.toLowerCase() != _profileUserEmail?.toLowerCase();
+    _profileUserEmail = nextEmail;
+    setState(() {
+      _signedIn = nextEmail != null;
+      if (accountChanged) {
+        _name = '';
+        _email = nextEmail ?? '';
+        _phone = '';
+        _paymentMethod = 'Cash on delivery';
+        _orderUpdates = true;
+        _offersAndNews = false;
+        _addresses.clear();
+      }
+    });
+    if (accountChanged && nextEmail != null) _loadCloudProfile();
+  }
+
+  Future<void> _loadCloudProfile() async {
+    final requestedEmail = _profileUserEmail;
+    final profile = await _cloudStore.loadProfile();
+    final addresses = await _cloudStore.loadAddresses();
+    if (!mounted || requestedEmail != _profileUserEmail) return;
+    setState(() {
+      _signedIn = _authSession.role == AccountRole.customer;
+      if (profile != null) {
+        _name = (profile['full_name'] as String?)?.trim().isNotEmpty == true
+            ? profile['full_name'] as String
+            : _name;
+        _email = (profile['email'] as String?)?.trim().isNotEmpty == true
+            ? profile['email'] as String
+            : _authSession.email ?? _email;
+        _phone = profile['phone'] as String? ?? _phone;
+        _paymentMethod = profile['payment_method'] as String? ?? _paymentMethod;
+        _orderUpdates = profile['order_updates'] as bool? ?? _orderUpdates;
+        _offersAndNews = profile['offers_and_news'] as bool? ?? _offersAndNews;
+      } else {
+        _email = _authSession.email ?? _email;
+      }
+      _addresses
+        ..clear()
+        ..addAll(
+          addresses.map(
+            (address) => _SavedAddress(label: address.$1, details: address.$2),
+          ),
+        );
+    });
+  }
 
   String get _initials {
     final parts = _name.trim().split(RegExp(r'\s+'));
@@ -123,7 +194,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    _signedIn ? _name : 'Guest',
+                    _signedIn
+                        ? (_name.isEmpty ? 'Your profile' : _name)
+                        : 'Guest',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
@@ -190,14 +263,14 @@ class _ProfilePageState extends State<ProfilePage> {
                   icon: Icons.person_outline,
                   title: 'Personal information',
                   subtitle: 'Name, email and phone number',
-                  onTap: _editProfile,
+                  onTap: _signedIn ? _editProfile : _signIn,
                 ),
                 _ProfileAction(
                   icon: Icons.location_on_outlined,
                   title: 'Saved addresses',
                   subtitle:
                       '${_addresses.length} delivery ${_addresses.length == 1 ? 'address' : 'addresses'}',
-                  onTap: _manageAddresses,
+                  onTap: _signedIn ? _manageAddresses : _signIn,
                   showDivider: false,
                 ),
               ],
@@ -210,7 +283,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   icon: Icons.payments_outlined,
                   title: 'Payment preference',
                   subtitle: _paymentMethod,
-                  onTap: _choosePaymentMethod,
+                  onTap: _signedIn ? _choosePaymentMethod : _signIn,
                 ),
                 SwitchListTile.adaptive(
                   secondary: const Icon(
@@ -222,7 +295,12 @@ class _ProfilePageState extends State<ProfilePage> {
                   subtitle: const Text('Receive updates about your orders'),
                   value: _orderUpdates,
                   activeTrackColor: AppColors.tomato,
-                  onChanged: (value) => setState(() => _orderUpdates = value),
+                  onChanged: _signedIn
+                      ? (value) {
+                          setState(() => _orderUpdates = value);
+                          _saveProfile();
+                        }
+                      : null,
                 ),
                 SwitchListTile.adaptive(
                   secondary: const Icon(
@@ -234,7 +312,12 @@ class _ProfilePageState extends State<ProfilePage> {
                   subtitle: const Text('Occasional menu offers and updates'),
                   value: _offersAndNews,
                   activeTrackColor: AppColors.tomato,
-                  onChanged: (value) => setState(() => _offersAndNews = value),
+                  onChanged: _signedIn
+                      ? (value) {
+                          setState(() => _offersAndNews = value);
+                          _saveProfile();
+                        }
+                      : null,
                 ),
               ],
             ),
@@ -248,7 +331,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   subtitle: 'Contact our customer care team',
                   onTap: () => _showInfo(
                     'Help and support',
-                    'For help with an order, contact support@crustfood.example and include your order number.',
+                    'For help with an order, contact the restaurant and include your order number.',
                   ),
                 ),
                 _ProfileAction(
@@ -257,7 +340,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   subtitle: 'How account information is handled',
                   onTap: () => _showInfo(
                     'Privacy',
-                    'This demo stores profile settings only in app memory. No information is sent to a server.',
+                    'Account details and saved preferences are stored with your Crust Food account.',
                   ),
                 ),
                 _ProfileAction(
@@ -266,7 +349,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   subtitle: 'Version 1.0.0',
                   onTap: () => _showInfo(
                     'About Crust Food',
-                    'A local food-ordering app prototype. Online accounts, payments and order sync are not connected.',
+                    'Order management and account sync use Supabase. Online payment processing is not connected.',
                   ),
                   showDivider: false,
                 ),
@@ -286,7 +369,7 @@ class _ProfilePageState extends State<ProfilePage> {
             const SizedBox(height: 12),
             const Center(
               child: Text(
-                'CRUST FOOD  •  LOCAL DEMO',
+                'CRUST FOOD',
                 style: TextStyle(
                   color: AppColors.muted,
                   fontSize: 10,
@@ -328,8 +411,11 @@ class _ProfilePageState extends State<ProfilePage> {
                 TextFormField(
                   initialValue: email,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Email address'),
-                  onChanged: (value) => email = value,
+                  readOnly: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Email address',
+                    helperText: 'Email is managed by your sign-in account.',
+                  ),
                   validator: (value) => value == null || !value.contains('@')
                       ? 'Enter a valid email'
                       : null,
@@ -375,6 +461,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _email = result.$2;
       _phone = result.$3;
     });
+    await _saveProfile();
   }
 
   Future<void> _manageAddresses() async {
@@ -437,6 +524,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           await _editAddress(index: index);
                         } else {
                           setState(() => _addresses.removeAt(index));
+                          await _saveAddresses();
                         }
                         setSheetState(() {});
                       },
@@ -537,6 +625,7 @@ class _ProfilePageState extends State<ProfilePage> {
         _addresses[index] = updated;
       }
     });
+    await _saveAddresses();
   }
 
   Future<void> _choosePaymentMethod() async {
@@ -578,6 +667,24 @@ class _ProfilePageState extends State<ProfilePage> {
     );
     if (!mounted || result == null) return;
     setState(() => _paymentMethod = result);
+    await _saveProfile();
+  }
+
+  Future<void> _saveProfile() {
+    return _cloudStore.saveProfile(
+      fullName: _name,
+      email: _email,
+      phone: _phone,
+      paymentMethod: _paymentMethod,
+      orderUpdates: _orderUpdates,
+      offersAndNews: _offersAndNews,
+    );
+  }
+
+  Future<void> _saveAddresses() {
+    return _cloudStore.saveAddresses(
+      _addresses.map((address) => (address.label, address.details)).toList(),
+    );
   }
 
   Future<void> _confirmSignOut() async {
@@ -585,7 +692,7 @@ class _ProfilePageState extends State<ProfilePage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Sign out?'),
-        content: const Text('This signs you out of the local demo profile.'),
+        content: const Text('This signs you out of your Crust Food account.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -599,10 +706,13 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
     if (!mounted || confirmed != true) return;
+    await AuthSession.instance.signOut();
     setState(() => _signedIn = false);
   }
 
-  void _signIn() => setState(() => _signedIn = true);
+  void _signIn() {
+    context.push<void>(AppRoutes.login);
+  }
 
   Future<void> _showInfo(String title, String message) => showDialog<void>(
     context: context,

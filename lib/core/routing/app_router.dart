@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../auth/auth_session.dart';
 import '../../features/admin/presentation/admin_dashboard_page.dart';
 import '../../features/admin/presentation/admin_login_page.dart';
 import '../../features/authentication/presentation/login_page.dart';
@@ -35,7 +36,9 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.adminDashboard,
-      builder: (context, state) => const AdminDashboardPage(),
+      builder: (context, state) => AuthSession.instance.isAdmin
+          ? const AdminDashboardPage()
+          : const AdminLoginPage(),
     ),
   ],
 );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_icon.dart';
 import '../data/menu_data.dart';
 import 'home_helpers.dart';
 
@@ -52,7 +53,7 @@ class MenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final imageHeight = MediaQuery.sizeOf(context).width >= 700 ? 96.0 : 84.0;
+    final imageHeight = MediaQuery.sizeOf(context).width >= 700 ? 180.0 : 140.0;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
@@ -123,8 +124,10 @@ class MenuCard extends StatelessWidget {
                         color: Colors.white.withValues(alpha: 0.9),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(
-                        isFavorite ? Icons.favorite : Icons.favorite_border,
+                      child: AppIcon(
+                        isFavorite
+                            ? AppIconType.favorite
+                            : AppIconType.favorite,
                         size: 16,
                         color: isFavorite
                             ? AppColors.tomato
@@ -142,8 +145,8 @@ class MenuCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Icon(
-                        Icons.star,
+                      AppIcon(
+                        AppIconType.star,
                         size: 12,
                         color: Color(0xFFFFB000),
                       ),
@@ -176,8 +179,8 @@ class MenuCard extends StatelessWidget {
                       IconButton(
                         tooltip: 'Item options',
                         onPressed: onTap,
-                        icon: const Icon(
-                          Icons.arrow_forward_ios_rounded,
+                        icon: const AppIcon(
+                          AppIconType.arrow,
                           size: 13,
                           color: AppColors.tomato,
                         ),
@@ -216,8 +219,8 @@ class MenuCard extends StatelessWidget {
                             color: AppColors.tomato,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
-                            Icons.add,
+                          child: const AppIcon(
+                            AppIconType.add,
                             color: Colors.white,
                             size: 18,
                           ),
@@ -271,11 +274,11 @@ class BottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = <_BottomNavItemData>[
-      _BottomNavItemData(icon: Icons.home_rounded, label: 'Home'),
-      _BottomNavItemData(icon: Icons.favorite, label: 'Favorites'),
-      _BottomNavItemData(icon: Icons.shopping_cart_outlined, label: 'Cart'),
-      _BottomNavItemData(icon: Icons.receipt_long_outlined, label: 'Orders'),
-      _BottomNavItemData(icon: Icons.person_outline_rounded, label: 'Profile'),
+      _BottomNavItemData(icon: AppIconType.home, label: 'Home'),
+      _BottomNavItemData(icon: AppIconType.favorite, label: 'Favorites'),
+      _BottomNavItemData(icon: AppIconType.cart, label: 'Cart'),
+      _BottomNavItemData(icon: AppIconType.orders, label: 'Orders'),
+      _BottomNavItemData(icon: AppIconType.profile, label: 'Profile'),
     ];
 
     return Container(
@@ -296,7 +299,7 @@ class BottomNavBar extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
+                  AppIcon(
                     item.icon,
                     color: active ? AppColors.tomato : AppColors.muted,
                     size: 22,
@@ -326,6 +329,6 @@ class BottomNavBar extends StatelessWidget {
 class _BottomNavItemData {
   const _BottomNavItemData({required this.icon, required this.label});
 
-  final IconData icon;
+  final AppIconType icon;
   final String label;
 }
