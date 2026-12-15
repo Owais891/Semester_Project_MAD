@@ -1,11 +1,11 @@
 {
-    "name": "crust_food",
-    "short_name": "crust_food",
+    "name": "Crust Food",
+    "short_name": "Crust Food",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFF8F0",
+    "theme_color": "#D94A32",
+    "description": "Crust Food ordering application",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
